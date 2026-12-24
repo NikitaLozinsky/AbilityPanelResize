@@ -1,0 +1,60 @@
+name: Offline checks
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Validate manifests, localization, and assets
+        run: |
+          python - << 'EOF'
+          import json, pathlib, re, sys
+
+          root = pathlib.Path('.')
+          info = json.loads((root / 'AbilityPanelResize/Info.json').read_text(encoding='utf-8'))
+          repo = json.loads((root / 'Repository.json').read_text(encoding='utf-8'))
+          loc = json.loads((root / 'AbilityPanelResize/Localization.json').read_text(encoding='utf-8'))
+
+          assert info['Id'] == 'AbilityPanelResize', f"Unexpected Info.json Id: {info['Id']}"
+          assert info['AssemblyName'] == 'AbilityPanelResize.dll'
+          assert info['EntryMethod'] == 'AbilityPanelResize.Main.Load'
+
+          releases = repo.get('Releases', [])
+          assert len(releases) == 1 and releases[0]['Id'] == info['Id']
+          assert releases[0]['Version'] == info['Version'], (
+              f"Version mismatch: Info.json={info['Version']} vs Repository.json={releases[0]['Version']}"
+          )
+
+          strings = loc.get('LocalizedStrings', [])
+          assert isinstance(strings, list) and len(strings) > 0, 'Localization.json has no LocalizedStrings'
+          ph_re = re.compile(r'\{[0-9]+\}')
+          seen_keys = set()
+          for entry in strings:
+              key = entry.get('Key', '')
+              assert isinstance(key, str) and key.strip(), 'Missing Key in LocalizedStrings'
+              assert key not in seen_keys, f'Duplicate localization key: {key}'
+              seen_keys.add(key)
+              en = entry.get('enGB', '')
+              ru = entry.get('ruRU', '')
+              assert isinstance(en, str) and en.strip(), f'Missing enGB for {key}'
+              assert isinstance(ru, str) and ru.strip(), f'Missing ruRU for {key}'
+              assert sorted(ph_re.findall(en)) == sorted(ph_re.findall(ru)), (
+                  f'Placeholder mismatch for {key}: enGB={en!r}, ruRU={ru!r}'
+              )
+
+          for rel_path in ['LICENSE', 'README.md', 'AbilityPanelResize/Assets/prev.jpg']:
+              assert (root / rel_path).is_file(), f'Missing required file: {rel_path}'
+
+          print(f"OK: v{info['Version']}, {len(strings)} localization keys, all assets present.")
+          EOF

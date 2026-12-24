@@ -1,13 +1,20 @@
 # Rider / JetBrains
 .idea/
 *.sln.doc/
+*.DotSettings.user
 
-# Claude Code: per-machine local settings (permissions with absolute paths).
-# CLAUDE.md and shared files in .claude/ are committed.
-# .claude/settings.local.json
+# Visual Studio
+.vs/
 
-# Build output
+# Build output & local packages
 [Bb]in/
 [Oo]bj/
+releases/
+artifacts/
 *.user
 *.userprefs
+
+# Local graph & debug artifacts
+graphify-out/
+*.log
+*.zks
